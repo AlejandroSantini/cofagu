@@ -49,6 +49,8 @@ test.describe("Auditoría de Seguros — no perder pólizas pendientes por el l�
     let requestedLimit: number | null = null;
     await page.route("**/api/trucks*", (route) => {
       const url = new URL(route.request().url());
+      // El contador de pendientes del menú (AppLayout) es otro pedido.
+      if (url.searchParams.get("insuranceStatus")) return fulfill(route, apiOk([]));
       const limit = Number(url.searchParams.get("limit") || 0);
       requestedLimit = limit;
       // Imita al backend real: sin un limit suficientemente alto, corta en 20.
@@ -66,9 +68,9 @@ test.describe("Auditoría de Seguros — no perder pólizas pendientes por el l�
     await expect(page.getByText(`Total: ${ALL_TRUCKS.length}`, { exact: true })).toBeVisible();
 
     // La póliza pendiente (posición 26, fuera de cualquier límite de 20)
-    // tiene que llegar — la tabla pagina local de a 10, así que está en la
-    // página 3.
-    await page.getByRole("button", { name: "3", exact: true }).click();
+    // tiene que llegar — y como las pendientes ahora van primero (pedido
+    // 2026-11-20), aparece en la primera página sin tener que paginar.
+    await expect(page.locator("tbody tr").first()).toContainText("Transportista Nuevo");
     await expect(page.getByText("Transportista Nuevo")).toBeVisible();
     await expect(page.getByText("PENDIENTE", { exact: false })).toBeVisible();
   });

@@ -90,6 +90,9 @@ export default function NotificationsPage() {
         return <Ban className="h-6 w-6 text-slate-500" />;
       case 'TRIP_REJECTED':
         return <AlertTriangle className="h-6 w-6 text-rose-500" />;
+      // Job diario del backend: seguro de carga vence en ≤ 7 días (link: /trucks).
+      case 'CARGO_INSURANCE_EXPIRING':
+        return <AlertTriangle className="h-6 w-6 text-amber-500" />;
       default:
         return <Bell className="h-6 w-6 text-gray-500" />;
     }

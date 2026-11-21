@@ -20,7 +20,8 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
-import { notificationService } from "../../api/services";
+import { AUTO_REFRESH_INTERVAL_MS } from "../../config/constants";
+import { notificationService, truckService } from "../../api/services";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -54,6 +55,29 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       return () => clearInterval(interval);
     }
   }, [user, setUnreadCount]);
+
+  // Pólizas de seguro de carga que esperan revisión del admin: se marcan
+  // en "Documentación" para que no se pasen (pedido 2026-11-20). Se cuenta
+  // con `limit: 1` + `pagination.total`, sin traer todos los camiones.
+  const [pendingInsuranceCount, setPendingInsuranceCount] = useState(0);
+  React.useEffect(() => {
+    if (!isAdmin) return;
+    let ignore = false;
+    const fetchPendingInsurance = async () => {
+      try {
+        const res = await truckService.getTrucks({ insuranceStatus: "PENDING", limit: 1 });
+        if (!ignore) setPendingInsuranceCount(res.data.pagination?.total ?? 0);
+      } catch {
+        // ignore: el contador es solo un aviso
+      }
+    };
+    fetchPendingInsurance();
+    const interval = setInterval(fetchPendingInsurance, AUTO_REFRESH_INTERVAL_MS);
+    return () => {
+      ignore = true;
+      clearInterval(interval);
+    };
+  }, [isAdmin, location.pathname]);
 
   const isBalancero = user?.role === "EMPLOYEE";
   const isPlayeroYard = user?.role === "PLAYERO";
@@ -204,7 +228,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     {unreadCount}
                   </span>
                 )}
-                {isActive(item.path) && item.path !== "/notifications" && (
+                {item.path === "/documents" && pendingInsuranceCount > 0 && (
+                  <span
+                    data-testid="documents-pending-badge"
+                    title={`${pendingInsuranceCount} póliza(s) de seguro esperando revisión`}
+                    className="absolute right-4 bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full"
+                  >
+                    {pendingInsuranceCount}
+                  </span>
+                )}
+                {isActive(item.path) && item.path !== "/notifications" && !(item.path === "/documents" && pendingInsuranceCount > 0) && (
                   <ChevronRight size={16} className="ml-auto opacity-50" />
                 )}
               </button>

@@ -253,6 +253,14 @@ export const CarrierDocumentsPage: React.FC = () => {
     }
   };
 
+  // Admin: las pólizas que esperan revisión van primero y se avisan con un
+  // cartel, para que no se pasen entre cientos de pólizas ya aprobadas
+  // (pedido 2026-11-20). Orden estable: el resto queda como vino.
+  const pendingReviewCount = documents.filter((d) => d.status === "PENDING").length;
+  const adminSortedDocuments = [...documents].sort(
+    (a, b) => Number(b.status === "PENDING") - Number(a.status === "PENDING"),
+  );
+
   // Filter carrier documents to show latest policy status
   const carrierDocs = documents.filter((d) => d.type === "SEGURO_CARGA");
   const latestDoc =
@@ -579,6 +587,21 @@ export const CarrierDocumentsPage: React.FC = () => {
         isLoading={toggleLoading}
       />
 
+      {isAdmin && pendingReviewCount > 0 && (
+        <div
+          data-testid="documents-pending-alert"
+          className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 flex items-center gap-3"
+        >
+          <AlertTriangle size={20} className="text-amber-600 dark:text-amber-400 shrink-0" />
+          <p className="text-sm font-bold text-amber-800 dark:text-amber-300">
+            {pendingReviewCount === 1
+              ? 'Hay 1 póliza nueva esperando tu revisión.'
+              : `Hay ${pendingReviewCount} pólizas nuevas esperando tu revisión.`}{' '}
+            <span className="font-medium">Aparecen primero en la lista.</span>
+          </p>
+        </div>
+      )}
+
       {isAdmin ? (
         // ================= ADMIN AUDIT VIEW =================
         <div className="bg-white dark:bg-zinc-900 rounded-md border border-slate-200 dark:border-zinc-800 shadow-sm overflow-hidden">
@@ -600,7 +623,7 @@ export const CarrierDocumentsPage: React.FC = () => {
           </div>
           <Table
             columns={adminColumns}
-            data={documents}
+            data={adminSortedDocuments}
             isLoading={loading}
             emptyMessage={
               carrierSearch.trim()

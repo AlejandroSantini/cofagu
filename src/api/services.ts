@@ -130,6 +130,10 @@ export const truckService = {
      */
     page?: number;
     limit?: number;
+    /** Filtra por estado del seguro (confirmado contra el backend real
+     * 2026-11-20 — `cargoInsuranceStatus` como query param NO filtra). Con
+     * `limit: 1` sirve para contar pendientes vía `pagination.total`. */
+    insuranceStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
   }) => api.get<ApiResponse<Truck[]>>("/trucks", { params }),
   getTruck: (id: number) => api.get<ApiResponse<Truck>>(`/trucks/${id}`),
   createTruck: (data: CreateTruckPayload) =>

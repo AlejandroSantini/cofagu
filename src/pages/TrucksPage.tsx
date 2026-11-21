@@ -7,6 +7,7 @@ import { truckService, carrierService } from '../api/services';
 import { type Truck, type Carrier } from '../types';
 import { getErrorMessage } from '../api/errorUtils';
 import { dateOnlyToISOString } from '../utils/dateOnly';
+import { insuranceDaysLeft, INSURANCE_EXPIRY_WARNING_DAYS } from '../utils/insurance';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { Table } from '../components/ui/Table';
@@ -416,7 +417,13 @@ export const TrucksPage: React.FC = () => {
       header: 'Estado Habilitación',
       render: (t: Truck) => {
         const isSuspended = t.isSuspended || (t.suspendedUntil ? new Date(t.suspendedUntil) > new Date() : false);
-        const isHabilitado = !isSuspended && t.habilitado !== false && (t.cargoInsuranceStatus === 'APPROVED' || t.insuranceStatus === 'APPROVED');
+        // Un seguro APPROVED pero ya vencido NO habilita: el estado no vuelve
+        // solo a otro valor al vencer, y antes la columna mostraba
+        // "Habilitado" igual (17 camiones así en producción, 2026-11-20).
+        // Solo cuenta como vencido si hay fecha cargada.
+        const expirationDate = t.cargoInsuranceExpiration || t.insuranceExpiration;
+        const isInsuranceOverdue = !!expirationDate && isInsuranceExpired(expirationDate);
+        const isHabilitado = !isSuspended && !isInsuranceOverdue && t.habilitado !== false && (t.cargoInsuranceStatus === 'APPROVED' || t.insuranceStatus === 'APPROVED');
         const isPending = t.cargoInsuranceStatus === 'PENDING';
 
 
@@ -444,11 +451,13 @@ export const TrucksPage: React.FC = () => {
               </span>
             ) : (
               <span 
-                title="Requiere seguros vigentes y aprobados por la administración"
+                title={isInsuranceOverdue
+                  ? `Seguro de carga vencido el ${new Date(expirationDate!).toLocaleDateString('es-AR')}`
+                  : 'Requiere seguros vigentes y aprobados por la administración'}
                 className="inline-flex items-center whitespace-nowrap gap-1.5 px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200/60 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-900/40 cursor-help w-fit"
               >
                 <span className="w-2 h-2 rounded-full bg-rose-500" />
-                Inhabilitado
+                {isInsuranceOverdue ? 'Inhabilitado · Seguro vencido' : 'Inhabilitado'}
               </span>
             )}
             {isCarrier && !isHabilitado && !isSuspended && (
@@ -505,6 +514,9 @@ export const TrucksPage: React.FC = () => {
         const expired = isInsuranceExpired(t.cargoInsuranceExpiration);
         const incomplete = !t.cargoInsurancePolicy || !t.cargoInsurancePhotoUrl;
         const status = t.cargoInsuranceStatus || (incomplete ? 'REJECTED' : expired ? 'REJECTED' : 'APPROVED');
+        // Aviso previo al vencimiento (pedido 2026-11-20): una semana antes.
+        const daysLeft = insuranceDaysLeft(t.cargoInsuranceExpiration);
+        const expiringSoon = !expired && daysLeft !== null && daysLeft <= INSURANCE_EXPIRY_WARNING_DAYS;
 
         return (
           <div className="flex flex-col gap-1.5 py-1">
@@ -523,6 +535,11 @@ export const TrucksPage: React.FC = () => {
                 <span className="inline-flex items-center whitespace-nowrap gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200/55 dark:bg-rose-950/20 dark:text-rose-450 dark:border-rose-900/50">
                   <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                   {expired ? 'Vencido' : 'Rechazado / Incompleto'}
+                </span>
+              )}
+              {expiringSoon && (
+                <span className="inline-flex items-center whitespace-nowrap gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200/55 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50">
+                  {daysLeft === 0 ? 'Vence hoy' : daysLeft === 1 ? 'Vence mañana' : `Vence en ${daysLeft} días`}
                 </span>
               )}
             </div>
