@@ -1508,8 +1508,12 @@ export const LoadDetails: React.FC<LoadDetailsProps> = ({
               const isDirectAssignmentByLogistics = load.logisticsId != null;
               const directAssignmentLogisticsName = load.logistics?.name || "";
 
+              // ADMIN también: entrando desde "En Curso"/"Asignados" (fila
+              // de balanza → `?type=load`, sin `applications`) veía
+              // "Esperando postulaciones..." en vez del camión asignado, y
+              // así no sabía de qué logística venía (pedido 2026-11-20).
               const hasAnythingToShow =
-                appsToShow.length > 0 || (isBalancero && directAssignmentTrip);
+                appsToShow.length > 0 || ((isBalancero || isAdmin) && directAssignmentTrip);
 
               if (!hasAnythingToShow) {
                 return (

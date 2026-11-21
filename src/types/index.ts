@@ -152,6 +152,10 @@ export interface ScaleLoadSearchResult {
   ctg: string | null;
   loadedWeight: number | null;
   unloadedWeight: number | null;
+  /** Logística que postuló al camión (null si se postuló el transportista
+   * solo). Confirmado contra el backend real 2026-11-20; `?search=` también
+   * busca por nombre de logística. */
+  logisticsName?: string | null;
 }
 
 export interface TechnicalCenterSearchResult {

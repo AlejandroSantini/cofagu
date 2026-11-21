@@ -34,7 +34,7 @@ import { LoadsTable } from './LoadsTable';
 import { LoadForm } from './LoadForm';
 import { LoadDetails } from './LoadDetails';
 
-import { Plus, ChevronLeft, AlertTriangle } from 'lucide-react';
+import { Plus, ChevronLeft, AlertTriangle, Layers } from 'lucide-react';
 
 // Balanza: carga que el camión canceló (o que fue rechazada). Solo aparece
 // al buscar una patente puntual — sin búsqueda el backend ya la saca.
@@ -1394,7 +1394,7 @@ export const LoadsPage: React.FC = () => {
             <div className="p-4 border-b border-slate-100 dark:border-zinc-800 flex items-center gap-3">
               <SearchInput
                 containerClassName="w-full sm:w-64"
-                placeholder="Buscar por transportista, patente o chofer..."
+                placeholder={isBalanceSearchRole ? "Buscar por transportista, logística, patente o chofer..." : "Buscar por transportista, patente o chofer..."}
                 value={plateSearch}
                 onChange={(e) => setPlateSearch(e.target.value)}
               />
@@ -1429,6 +1429,20 @@ export const LoadsPage: React.FC = () => {
                       {r.carrierName || 'N/D'}
                     </span>
                   ),
+                },
+                {
+                  header: 'Logística',
+                  render: (r: ScaleLoadSearchResult) => {
+                    const name = r.logisticsName;
+                    return name ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 whitespace-nowrap">
+                        <Layers size={10} className="shrink-0" />
+                        {name}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400 dark:text-zinc-500">Directo</span>
+                    );
+                  },
                 },
                 {
                   header: 'Chofer',

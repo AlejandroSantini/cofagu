@@ -55,7 +55,7 @@ test.describe("Cargas y Viajes — buscador de transportista (endpoint dedicado 
 
     await page.goto("/loads");
     await page
-      .getByPlaceholder("Buscar por transportista, patente o chofer...")
+      .getByPlaceholder(/^Buscar por transportista,/)
       .fill("Don Pepe");
 
     await expect.poll(() => searches).toContain("Don Pepe");
@@ -72,7 +72,7 @@ test.describe("Cargas y Viajes — buscador de transportista (endpoint dedicado 
     await page.goto("/loads");
     // A diferencia de OPERATOR, ADMIN sí lo ve desde "Disponibles".
     await page
-      .getByPlaceholder("Buscar por transportista, patente o chofer...")
+      .getByPlaceholder(/^Buscar por transportista,/)
       .fill("Don Pepe");
 
     await expect(page.getByText("Transporte Don Pepe")).toBeVisible();
@@ -90,7 +90,7 @@ test.describe("Cargas y Viajes — buscador de transportista (endpoint dedicado 
     await page.goto("/loads");
     await page.getByRole("button", { name: "Asignados" }).click();
     await page
-      .getByPlaceholder("Buscar por transportista, patente o chofer...")
+      .getByPlaceholder(/^Buscar por transportista,/)
       .fill("Transporte Juan");
 
     await expect(page.getByText("Córdoba")).toBeVisible();
@@ -102,10 +102,10 @@ test.describe("Cargas y Viajes — buscador de transportista (endpoint dedicado 
     await page.route("**/api/loads*", (r) => fulfill(r, apiOk([LOAD])));
 
     await page.goto("/loads");
-    await expect(page.getByPlaceholder("Buscar por transportista, patente o chofer...")).toHaveCount(0);
+    await expect(page.getByPlaceholder(/^Buscar por transportista,/)).toHaveCount(0);
 
     await page.getByRole("button", { name: "Asignados" }).click();
-    await expect(page.getByPlaceholder("Buscar por transportista, patente o chofer...")).toBeVisible();
+    await expect(page.getByPlaceholder(/^Buscar por transportista,/)).toBeVisible();
   });
 
   /**
@@ -158,6 +158,6 @@ test.describe("Cargas y Viajes — buscador de transportista (endpoint dedicado 
 
     await page.goto("/loads");
     await page.getByRole("button", { name: "Asignados" }).click();
-    await expect(page.getByPlaceholder("Buscar por transportista, patente o chofer...")).toHaveCount(0);
+    await expect(page.getByPlaceholder(/^Buscar por transportista,/)).toHaveCount(0);
   });
 });

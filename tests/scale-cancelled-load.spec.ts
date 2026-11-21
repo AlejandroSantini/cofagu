@@ -64,7 +64,7 @@ test.describe("Balanza — camión que canceló la carga", () => {
     await page.goto("/loads");
     await expect(page.getByText("Transporte Don Pepe")).toBeVisible();
 
-    await page.getByPlaceholder("Buscar por transportista, patente o chofer...").fill("XY999");
+    await page.getByPlaceholder(/^Buscar por transportista,/).fill("XY999");
 
     const row = page.getByRole("row").filter({ hasText: "XY999ZZ" });
     await expect(row.getByText("Canceló carga")).toBeVisible();
