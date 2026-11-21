@@ -16,10 +16,23 @@ test.describe("Panel de Control — KPIs", () => {
       { id: 6, status: "CANCELLED", origin: "Campo 6", destination: "Planta", rate: 1000, contingencies: [] },
     ];
     await page.route("**/api/loads", (r) => fulfill(r, apiOk(loads)));
+    // "Pendientes Asignación" sale de los VIAJES publicados (GET
+    // /trips?status=ACTIVE), no de las cargas: las cargas de GET /loads son
+    // por camión y nunca vienen ACTIVE — antes el contador quedaba siempre
+    // en 0 (reclamo 2026-11-20).
+    let tripsStatus: string | null = null;
+    await page.route("**/api/trips*", (r) => {
+      tripsStatus = new URL(r.request().url()).searchParams.get("status");
+      return fulfill(r, apiOk([
+        { id: 10, status: "ACTIVE", origin: "A", destination: "B" },
+        { id: 11, status: "ACTIVE", origin: "C", destination: "D" },
+      ]));
+    });
 
     await page.goto("/");
 
-    await expect(page.locator(card("Pendientes Asignación"))).toHaveAttribute("data-value", "1");
+    await expect(page.locator(card("Pendientes Asignación"))).toHaveAttribute("data-value", "2");
+    expect(tripsStatus).toBe("ACTIVE");
     await expect(page.locator(card("Viajes en Curso"))).toHaveAttribute("data-value", "2");
     await expect(page.locator(card("Viajes Completados"))).toHaveAttribute("data-value", "2");
     await expect(page.locator(card("Contingencias Activas"))).toHaveAttribute("data-value", "3");
@@ -28,6 +41,7 @@ test.describe("Panel de Control — KPIs", () => {
   test("con cero cargas todos los KPIs quedan en 0", async ({ page }) => {
     await loginAs(page, "ADMIN");
     await page.route("**/api/loads", (r) => fulfill(r, apiOk([])));
+    await page.route("**/api/trips*", (r) => fulfill(r, apiOk([])));
 
     await page.goto("/");
 

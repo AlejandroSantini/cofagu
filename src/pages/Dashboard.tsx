@@ -4,7 +4,8 @@ import { useAuthStore } from '../store/useAuthStore';
 import { loadService, truckService } from '../api/services';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
-import { type Load } from '../types';
+import { type Load, type Truck as TruckType } from '../types';
+import { truckInsuranceState, insuranceDaysLeft } from '../utils/insurance';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StatCard } from '../components/StatCard';
 import { Button } from '../components/ui/Button';
@@ -24,8 +25,13 @@ export const Dashboard: React.FC = () => {
   const isLogistics = user?.role === 'LOGISTICS';
 
   const [loads, setLoads] = useState<Load[]>([]);
+  // Viajes publicados que todavía esperan camiones — los mismos que la
+  // pestaña "Disponibles" de Cargas y Viajes (GET /trips?status=ACTIVE).
+  const [pendingAssignments, setPendingAssignments] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [carrierDocStatus, setCarrierDocStatus] = useState<'APPROVED' | 'PENDING' | 'REJECTED' | 'EXPIRED' | 'MISSING'>('APPROVED');
+  // Camiones del transportista (para los avisos de seguro de carga). null =
+  // todavía no se cargaron (no mostrar ningún aviso mientras tanto).
+  const [carrierTrucks, setCarrierTrucks] = useState<TruckType[] | null>(null);
 
   const fetchDashboardData = useCallback(async () => {
     try {
@@ -35,6 +41,21 @@ export const Dashboard: React.FC = () => {
       }
     } catch (err) {
       console.error('Error fetching dashboard data:', err);
+    }
+
+    // "Pendientes Asignación" antes contaba las cargas de GET /loads con
+    // status ACTIVE, pero esas cargas son por camión (ASSIGNED en adelante)
+    // y nunca vienen ACTIVE: el contador quedaba siempre en 0 (reclamo
+    // 2026-11-20). ACTIVE es un estado del VIAJE.
+    try {
+      const tripsRes = await loadService.getTrips({ status: 'ACTIVE' });
+      if (tripsRes.data.success !== false && Array.isArray(tripsRes.data.data)) {
+        setPendingAssignments(
+          tripsRes.data.data.filter((t) => t.status === 'ACTIVE').length,
+        );
+      }
+    } catch (err) {
+      console.error('Error fetching active trips:', err);
     }
     
     // If user is a CARRIER, fetch their trucks to check insurance status
@@ -46,17 +67,7 @@ export const Dashboard: React.FC = () => {
         // de su flota. Ver nota igual en CarrierDocumentsPage.tsx.
         const trkRes = await truckService.getTrucks({ limit: 1000 });
         if (trkRes.data.success) {
-          const trucks = trkRes.data.data;
-          if (trucks.length === 0) {
-            setCarrierDocStatus('MISSING');
-          } else {
-            const hasInvalid = trucks.some(t => t.cargoInsuranceStatus !== 'APPROVED' || (t.cargoInsuranceExpiration ? new Date(t.cargoInsuranceExpiration).getTime() <= Date.now() : true));
-            if (hasInvalid) {
-              setCarrierDocStatus('PENDING');
-            } else {
-              setCarrierDocStatus('APPROVED');
-            }
-          }
+          setCarrierTrucks(trkRes.data.data);
         }
       } catch (err) {
         console.error('Error fetching carrier trucks:', err);
@@ -73,8 +84,25 @@ export const Dashboard: React.FC = () => {
   useAutoRefresh(fetchDashboardData);
 
 
+  // Avisos de seguro de carga del transportista. Antes cualquier póliza
+  // vencida o pendiente se marcaba como 'PENDING' y el cartel rojo (que solo
+  // salía con MISSING/EXPIRED/REJECTED) nunca aparecía con el seguro vencido.
+  // Además se avisa INSURANCE_EXPIRY_WARNING_DAYS antes del vencimiento
+  // (pedido 2026-11-20: los transportistas no se dan cuenta y quedan trabados).
+  const plateOf = (t: TruckType) => t.chassisPlate || t.plate || `#${t.id}`;
+  const blockedTrucks = (carrierTrucks || []).filter((t) => {
+    const st = truckInsuranceState(t);
+    return st === 'EXPIRED' || st === 'REJECTED';
+  });
+  const expiringTrucks = (carrierTrucks || []).filter((t) => truckInsuranceState(t) === 'EXPIRING');
+  const hasNoTrucks = carrierTrucks !== null && carrierTrucks.length === 0;
+  const describeExpiring = (t: TruckType) => {
+    const days = insuranceDaysLeft(t.cargoInsuranceExpiration) ?? 0;
+    const when = days === 0 ? 'vence hoy' : days === 1 ? 'vence mañana' : `vence en ${days} días`;
+    return `${plateOf(t)} (${when}, ${new Date(t.cargoInsuranceExpiration!).toLocaleDateString('es-AR')})`;
+  };
+
   // Compute logistics metrics
-  const pendingAssignments = loads.filter((l) => l.status === 'ACTIVE').length;
   const activeTrips = loads.filter((l) => l.status === 'ASSIGNED' || l.status === 'IN_PROGRESS').length;
   const completedTrips = loads.filter((l) => l.status === 'COMPLETED').length;
   
@@ -168,15 +196,19 @@ export const Dashboard: React.FC = () => {
       </div>
 
       {/* Alerta de Seguro de Carga para Transportistas */}
-      {!isStaff && user?.role === 'CARRIER' && (carrierDocStatus === 'MISSING' || carrierDocStatus === 'EXPIRED' || carrierDocStatus === 'REJECTED') && (
-        <div className="p-4 md:p-6 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/50 flex flex-col md:flex-row items-center md:justify-between gap-4 animate-pulse">
+      {!isStaff && user?.role === 'CARRIER' && (hasNoTrucks || blockedTrucks.length > 0) && (
+        <div data-testid="insurance-blocked-alert" className="p-4 md:p-6 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/50 flex flex-col md:flex-row items-center md:justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="p-3 rounded-md bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 shrink-0">
               <AlertTriangle size={24} />
             </div>
             <div>
               <h4 className="font-black text-rose-800 dark:text-rose-400">Póliza de seguro ausente o vencida</h4>
-              <p className="text-xs text-rose-600 dark:text-rose-500 font-medium">Debes registrar o renovar tu póliza de seguro de carga para poder postularte a nuevos viajes.</p>
+              <p className="text-xs text-rose-600 dark:text-rose-500 font-medium">
+                {hasNoTrucks
+                  ? 'Debes registrar un camión con su póliza de seguro de carga para poder postularte a viajes.'
+                  : `No podés postular estos camiones hasta renovar o corregir el seguro de carga: ${blockedTrucks.map(plateOf).join(', ')}.`}
+              </p>
             </div>
           </div>
           <Button 
@@ -186,7 +218,30 @@ export const Dashboard: React.FC = () => {
           >
             Actualizar Camiones / Seguro
           </Button>
+        </div>
+      )}
 
+      {/* Aviso previo: seguro de carga por vencer */}
+      {!isStaff && user?.role === 'CARRIER' && expiringTrucks.length > 0 && (
+        <div data-testid="insurance-expiring-alert" className="p-4 md:p-6 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 flex flex-col md:flex-row items-center md:justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-md bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 shrink-0">
+              <AlertTriangle size={24} />
+            </div>
+            <div>
+              <h4 className="font-black text-amber-800 dark:text-amber-400">Seguro de carga por vencer</h4>
+              <p className="text-xs text-amber-700 dark:text-amber-500 font-medium">
+                Renovalo antes de que venza para no quedar inhabilitado: {expiringTrucks.map(describeExpiring).join(' · ')}.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            className="w-full md:w-fit shrink-0"
+            onClick={() => navigate('/trucks')}
+          >
+            Renovar Seguro
+          </Button>
         </div>
       )}
 
