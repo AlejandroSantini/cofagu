@@ -7,6 +7,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { type Load, type Truck as TruckType } from '../types';
 import { truckInsuranceState, insuranceDaysLeft } from '../utils/insurance';
 import { PageHeader } from '../components/ui/PageHeader';
+import { PendingUnloadedBanner } from '../components/loads/PendingUnloadedAlert';
 import { StatCard } from '../components/StatCard';
 import { Button } from '../components/ui/Button';
 import { Table } from '../components/ui/Table';
@@ -194,6 +195,9 @@ export const Dashboard: React.FC = () => {
           </Button>
         )}
       </div>
+
+      {/* Kilos de descarga pendientes (CARRIER / LOGISTICS) */}
+      <PendingUnloadedBanner />
 
       {/* Alerta de Seguro de Carga para Transportistas */}
       {!isStaff && user?.role === 'CARRIER' && (hasNoTrucks || blockedTrucks.length > 0) && (

@@ -33,6 +33,8 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { LoadsTable } from './LoadsTable';
 import { LoadForm } from './LoadForm';
 import { LoadDetails } from './LoadDetails';
+import { PendingUnloadedBanner } from '../../components/loads/PendingUnloadedAlert';
+import { usePendingUnloadedStore } from '../../store/usePendingUnloadedStore';
 
 import { Plus, ChevronLeft, AlertTriangle, Layers } from 'lucide-react';
 
@@ -796,6 +798,8 @@ export const LoadsPage: React.FC = () => {
         showToast('Viaje finalizado con éxito', 'success');
         refreshDetails();
         triggerRefresh();
+        // El aviso de kilos de descarga pendientes se actualiza al toque.
+        usePendingUnloadedStore.getState().fetch();
         return true;
       }
     } catch (err) {
@@ -1349,6 +1353,9 @@ export const LoadsPage: React.FC = () => {
         />
       ) : (
         <div className="space-y-4">
+          {/* Kilos de descarga pendientes (CARRIER / LOGISTICS) */}
+          <PendingUnloadedBanner />
+
           {/* Tab Filters Navigation */}
           <div className="flex items-center gap-1 border-b border-slate-200 dark:border-zinc-800 overflow-x-auto pb-0.5 no-scrollbar scroll-smooth w-full">
             {(isCarrier ? [

@@ -19,6 +19,7 @@ import {
   type GroupMemberType,
   type TechnicalCenterSearchResult,
   type ScaleLoadSearchResult,
+  type PendingUnloadedAlert,
 } from "../types";
 
 // --- AUTH & USERS ---
@@ -157,6 +158,10 @@ export const loadService = {
    * (uno o varios separados por coma) pide un estado puntual. */
   searchScaleLoads: (search: string, status?: string) =>
     api.get<ApiResponse<ScaleLoadSearchResult[]>>("/loads/scale/loads/search", { params: { search, status } }),
+  /** Cargas IN_PROGRESS/DELAYED sin kilos de descarga (CARRIER: las propias,
+   * sin las de logística; LOGISTICS/ADMIN: opcional `carrierId`). */
+  getPendingUnloaded: (params?: { carrierId?: number }) =>
+    api.get<ApiResponse<PendingUnloadedAlert>>("/loads/pending-unloaded", { params }),
   getTrips: (params?: { status?: string; carrierId?: number }) =>
     api.get<ApiResponse<Load[]>>("/trips", { params }),
   getTrip: (id: number | string) => api.get<ApiResponse<Load>>(`/trips/${id}`),

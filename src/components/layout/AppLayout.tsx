@@ -21,6 +21,7 @@ import {
 import { useAuthStore } from "../../store/useAuthStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
 import { AUTO_REFRESH_INTERVAL_MS } from "../../config/constants";
+import { PendingUnloadedStartupModal } from "../loads/PendingUnloadedAlert";
 import { notificationService, truckService } from "../../api/services";
 
 interface AppLayoutProps {
@@ -300,6 +301,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           {children}
         </div>
       </main>
+      <PendingUnloadedStartupModal />
     </div>
   );
 };

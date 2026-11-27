@@ -158,6 +158,44 @@ export interface ScaleLoadSearchResult {
   logisticsName?: string | null;
 }
 
+/** Carga en curso/demorada sin kilos de descarga (GET /loads/pending-unloaded,
+ * y `pendingUnloadedAlert` en login y /users/me). Mientras siga así, el
+ * camión y el chofer figuran ocupados y no se pueden postular de nuevo. */
+export interface PendingUnloadedLoad {
+  id: number;
+  loadId: number;
+  tripId: number;
+  status: 'IN_PROGRESS' | 'DELAYED' | string;
+  statusLabel?: string;
+  isCombo: boolean;
+  currentLeg: number;
+  comboStage?: string | null;
+  origin: string;
+  destination: string;
+  cereal: string;
+  ctg: string | null;
+  leg2Remito?: string | null;
+  loadedWeight: number | null;
+  unloadedWeight: number | null;
+  loadingDate?: string | null;
+  startedAt?: string | null;
+  daysSinceDeparture?: number | null;
+  truck?: { id: number; plate?: string; chassisPlate?: string; trailerPlate?: string; type?: string } | null;
+  driver?: { id: number; name: string; dni?: string; phone?: string } | null;
+  carrier?: { id: number; name: string; cuit?: string } | null;
+  /** Calculado por backend según viaje simple / combo tramo 1 / tramo 2. */
+  actionEndpoint?: string;
+  link?: string;
+}
+
+export interface PendingUnloadedAlert {
+  hasPendingUnloadedLoads: boolean;
+  count: number;
+  alertTitle: string | null;
+  alertMessage: string | null;
+  loads: PendingUnloadedLoad[];
+}
+
 export interface TechnicalCenterSearchResult {
   id: number;
   plate: string;
