@@ -20,6 +20,7 @@ import {
   type TechnicalCenterSearchResult,
   type ScaleLoadSearchResult,
   type PendingUnloadedAlert,
+  type LoadingOrder,
 } from "../types";
 
 // --- AUTH & USERS ---
@@ -166,6 +167,10 @@ export const loadService = {
     api.get<ApiResponse<Load[]>>("/trips", { params }),
   getTrip: (id: number | string) => api.get<ApiResponse<Load>>(`/trips/${id}`),
   getLoad: (id: number | string) => api.get<ApiResponse<Load>>(`/loads/${id}`),
+  /** Orden de carga lista para copiar/WhatsApp. `id` acepta loadId o
+   * applicationId (el backend lo resuelve). */
+  getLoadingOrder: (id: number) =>
+    api.get<ApiResponse<LoadingOrder>>(`/loads/${id}/loading-order`),
   deleteTrip: (id: number | string) =>
     api.delete<ApiResponse<void>>(`/trips/${id}`),
   /** Actualización parcial (solo los campos enviados). Solo el creador del

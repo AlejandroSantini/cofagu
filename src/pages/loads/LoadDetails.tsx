@@ -16,6 +16,8 @@ import { Modal } from "../../components/ui/Modal";
 import { KgDifferenceWarning } from "../../components/loads/KgDifferenceWarning";
 import { QuotaFullBadge } from "../../components/loads/QuotaFullBadge";
 import { ComboBadge, ComboProgress } from "../../components/loads/ComboProgress";
+import { LoadingOrderActions } from "../../components/loads/LoadingOrderActions";
+import { canSeeLoadingOrder } from "../../utils/loadingOrder";
 
 import {
   Trash2,
@@ -1751,6 +1753,15 @@ export const LoadDetails: React.FC<LoadDetailsProps> = ({
                             )}
 
                             <div className="flex flex-col gap-2 mt-2">
+                              {/* Orden de carga: se pide por loadId si lo
+                                  tenemos (sin ambigüedad); si no, por el id de
+                                  la postulación — el backend acepta ambos. */}
+                              {isAccepted && !isLoadCancelled && canSeeLoadingOrder(user?.role) && (
+                                <LoadingOrderActions
+                                  orderId={Number(matchedLoad?.id ?? app.loadId ?? app.id)}
+                                />
+                              )}
+
                               {/* ACCEPTED ACTIONS (CTG) */}
                               {isAccepted && canManageCtg && !isLoadCancelled &&
                                 (tripStatus === "ASSIGNED" ||
@@ -1965,6 +1976,22 @@ export const LoadDetails: React.FC<LoadDetailsProps> = ({
                       )}
 
                       <div className="flex flex-col gap-2 mt-2">
+                        {(() => {
+                          // Sub-load suelto (type=load): `load.id` es el
+                          // loadId. Si `load` es el viaje, solo sirve el id
+                          // de la postulación.
+                          const orderId =
+                            !load.loads && typeof load.id === "number"
+                              ? load.id
+                              : typeof load.applicationId === "number"
+                                ? load.applicationId
+                                : undefined;
+                          return orderId != null &&
+                            !isLoadCancelled &&
+                            canSeeLoadingOrder(user?.role) ? (
+                            <LoadingOrderActions orderId={orderId} />
+                          ) : null;
+                        })()}
                         {user?.role !== "ADMIN" &&
                           !isLoadCancelled &&
                           typeof directAssignmentTrip.id === "number" &&
@@ -2290,6 +2317,13 @@ export const LoadDetails: React.FC<LoadDetailsProps> = ({
                                 </span>
                               </div>
                             </div>
+
+                            {canSeeLoadingOrder(user?.role) &&
+                              (matchedLoad?.status as string) !== "CANCELLED" && (
+                                <LoadingOrderActions
+                                  orderId={Number(matchedLoad?.id ?? trip.loadId ?? trip.id)}
+                                />
+                              )}
 
                             {/* CTG & loaded weight (set by balancero) */}
                             {tripCtg || loadedW != null ? (

@@ -51,6 +51,7 @@ export const DriversPage: React.FC = () => {
     defaultValues: {
       name: '',
       dni: '',
+      cuit: '',
       phone: '',
       carrierId: ''
     }
@@ -86,7 +87,7 @@ export const DriversPage: React.FC = () => {
         if (active) {
           setShowForm(false);
           setEditingId(null);
-          reset({ name: '', dni: '', phone: '', carrierId: '' });
+          reset({ name: '', dni: '', cuit: '', phone: '', carrierId: '' });
         }
         return;
       }
@@ -97,6 +98,7 @@ export const DriversPage: React.FC = () => {
           setEditingId(driver.id);
           setValue('name', driver.name);
           setValue('dni', driver.dni);
+          setValue('cuit', driver.cuit || '');
           setValue('phone', driver.phone);
           setValue('carrierId', driver.carrierId ? String(driver.carrierId) : '');
           setShowForm(true);
@@ -121,6 +123,7 @@ export const DriversPage: React.FC = () => {
       const payload: any = {
         name: data.name,
         dni: data.dni,
+        cuit: data.cuit?.trim() || null,
         phone: data.phone
       };
 
@@ -177,6 +180,7 @@ export const DriversPage: React.FC = () => {
       reset({
         name: '',
         dni: '',
+        cuit: '',
         phone: '',
         carrierId: ''
       });
@@ -284,7 +288,7 @@ export const DriversPage: React.FC = () => {
                   navigate('/drivers');
                   setShowForm(true);
                   setEditingId(null);
-                  reset({ name: '', dni: '', phone: '', carrierId: '' });
+                  reset({ name: '', dni: '', cuit: '', phone: '', carrierId: '' });
                 }
               }}
               icon={showForm ? ChevronLeft : Plus}
@@ -315,6 +319,13 @@ export const DriversPage: React.FC = () => {
                 icon={FileText}
                 {...register('dni')}
                 error={errors.dni?.message}
+              />
+              <Input
+                label="CUIT (opcional)"
+                placeholder="Ej: 20-12345678-9"
+                icon={FileText}
+                {...register('cuit')}
+                error={errors.cuit?.message}
               />
               <Input
                 label="Teléfono"

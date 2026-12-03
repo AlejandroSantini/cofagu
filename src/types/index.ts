@@ -9,6 +9,8 @@ export interface User {
   role: UserRole;
   carrierId?: number | null;
   mustChangePassword?: boolean;
+  /** Opcional. Se usa sobre todo para logísticas / intermediarios (orden de carga). */
+  cuit?: string | null;
 }
 
 export interface Carrier {
@@ -31,6 +33,8 @@ export interface Driver {
   id: number;
   name: string;
   dni: string;
+  /** Opcional (sale en la orden de carga). */
+  cuit?: string | null;
   phone: string;
   carrierId: number;
   carrier?: Carrier;
@@ -317,6 +321,7 @@ export interface CreateCarrierPayload {
 export interface CreateDriverPayload {
   name: string;
   dni: string;
+  cuit?: string | null;
   phone: string;
   carrierId?: number;
 }
@@ -454,3 +459,17 @@ export interface CreateInvoicePayload {
   loadIds: number[];
 }
 
+
+/**
+ * GET /loads/:id/loading-order. `text` ya viene formateado por el backend
+ * para copiar o mandar por WhatsApp; los datos faltantes llegan como "".
+ */
+export interface LoadingOrder {
+  loadId: number;
+  hasLogistics: boolean;
+  logistics: { name: string; cuit: string } | null;
+  carrier: { name: string; cuit: string };
+  driver: { name: string; cuit: string };
+  truck: { chassisPlate: string; trailerPlate: string };
+  text: string;
+}

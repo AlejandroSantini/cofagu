@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Users, Plus, ChevronLeft, Shield, Mail, Trash2, Save, Building, Copy, Check } from 'lucide-react';
+import { Users, Plus, ChevronLeft, Shield, Mail, Trash2, Save, Building, Copy, Check, FileText } from 'lucide-react';
 import { authService, carrierService } from '../api/services';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Input } from '../components/ui/Input';
@@ -37,7 +37,8 @@ export const UsersPage: React.FC = () => {
     email: '',
     password: '',
     role: 'EMPLOYEE',
-    carrierId: '' as string | number
+    carrierId: '' as string | number,
+    cuit: ''
   });
 
   const loadUsers = async () => {
@@ -88,7 +89,7 @@ export const UsersPage: React.FC = () => {
         if (active) {
           setShowForm(false);
           setEditingId(null);
-          setFormData({ name: '', email: '', password: '', role: 'EMPLOYEE', carrierId: '' });
+          setFormData({ name: '', email: '', password: '', role: 'EMPLOYEE', carrierId: '', cuit: '' });
         }
         return;
       }
@@ -102,7 +103,8 @@ export const UsersPage: React.FC = () => {
             email: user.email,
             password: '',
             role: user.role,
-            carrierId: user.carrierId || ''
+            carrierId: user.carrierId || '',
+            cuit: user.cuit || ''
           });
           setShowForm(true);
         }
@@ -149,6 +151,12 @@ export const UsersPage: React.FC = () => {
         carrierId: formData.role === 'CARRIER' && formData.carrierId ? Number(formData.carrierId) : null
       };
 
+      // CUIT opcional, solo para logísticas / intermediarios (sale en la
+      // orden de carga). Vacío se manda como null para poder borrarlo.
+      if (formData.role === 'LOGISTICS') {
+        payload.cuit = formData.cuit.trim() || null;
+      }
+
       if (formData.password && formData.password.trim() !== '') {
         payload.password = formData.password.trim();
       }
@@ -170,7 +178,7 @@ export const UsersPage: React.FC = () => {
         } else {
           setEditingId(null);
           setShowForm(false);
-          setFormData({ name: '', email: '', password: '', role: 'EMPLOYEE', carrierId: '' });
+          setFormData({ name: '', email: '', password: '', role: 'EMPLOYEE', carrierId: '', cuit: '' });
         }
         showToast(editingId ? 'Usuario actualizado' : 'Usuario creado con éxito');
       }
@@ -304,13 +312,13 @@ export const UsersPage: React.FC = () => {
               if (id) navigate('/users');
               else {
                 setEditingId(null);
-                setFormData({ name: '', email: '', password: '', role: 'EMPLOYEE', carrierId: '' });
+                setFormData({ name: '', email: '', password: '', role: 'EMPLOYEE', carrierId: '', cuit: '' });
                 setShowForm(false);
               }
             } else {
               navigate('/users');
               setEditingId(null);
-              setFormData({ name: '', email: '', password: '', role: 'EMPLOYEE', carrierId: '' });
+              setFormData({ name: '', email: '', password: '', role: 'EMPLOYEE', carrierId: '', cuit: '' });
               setShowForm(true);
             }
           }}
@@ -374,6 +382,17 @@ export const UsersPage: React.FC = () => {
               />
 
 
+
+              {formData.role === 'LOGISTICS' && (
+                <Input
+                  label="CUIT (opcional)"
+                  placeholder="Ej: 20-12345678-9"
+                  icon={FileText}
+                  value={formData.cuit}
+                  onChange={(e) => setFormData({...formData, cuit: e.target.value})}
+                  maxLength={20}
+                />
+              )}
 
               {formData.role === 'CARRIER' && (
                 <Select 
