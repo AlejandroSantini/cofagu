@@ -23,7 +23,8 @@ import { useConfirm } from '../hooks/useConfirm';
 import { useAuthStore } from '../store/useAuthStore';
 import { Plus, ChevronLeft, Save, Trash2, TruckIcon, FileText, Scale, Building2, ShieldCheck, Download } from 'lucide-react';
 
-import { ImageUpload, SecureImage } from '../components/ui/ImageUpload';
+import { ImageUpload } from '../components/ui/ImageUpload';
+import { ZoomableImage } from '../components/ui/ZoomableImage';
 
 const TYPE_LABELS: Record<string, string> = {
   BATEA: 'Bateas',
@@ -650,11 +651,7 @@ export const TrucksPage: React.FC = () => {
         cancelText="Cerrar"
         imageOnly
       >
-        <div className="flex justify-center items-center">
-          {previewUrl && (
-            <SecureImage src={previewUrl} className="max-w-[95vw] max-h-[90vh] w-auto h-auto rounded-md shadow-2xl object-contain" />
-          )}
-        </div>
+        {previewUrl && <ZoomableImage key={previewUrl} src={previewUrl} alt={previewTitle} />}
       </Modal>
 
       <div className="flex flex-col gap-6 mb-8">
