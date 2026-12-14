@@ -16,10 +16,19 @@ export const useToast = () => {
   });
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
+  /** `persistent`: el toast queda fijo hasta que el usuario lo cierra con la X
+   * (para errores que hay que poder leer con calma, p. ej. el rechazo de una
+   * postulación: "me saltó un cartel rojo y no alcancé a leerlo"). */
+  const showToast = useCallback((
+    message: string,
+    type: 'success' | 'error' = 'success',
+    options?: { persistent?: boolean },
+  ) => {
     // Sin esto, el timer de un toast anterior cerraba antes de tiempo el nuevo.
     if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
     setToast({ isVisible: true, message, type });
+    if (options?.persistent) return;
     timerRef.current = setTimeout(() => {
       setToast(prev => ({ ...prev, isVisible: false }));
     }, getToastDuration(message, type));

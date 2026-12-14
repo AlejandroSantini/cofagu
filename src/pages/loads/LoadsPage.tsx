@@ -595,7 +595,10 @@ export const LoadsPage: React.FC = () => {
       }
     } catch (err: unknown) {
       const errMsg = getErrorMessage(err, 'Error al enviar postulación');
-      showToast(errMsg, 'error');
+      // Fijo hasta que lo cierren: antes se iba solo (y con el error de seguro
+      // además saltaba a /trucks a los 3s) y el transportista no llegaba a
+      // leer por qué lo rechazaban.
+      showToast(errMsg, 'error', { persistent: true });
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
       const lowerMsg = errMsg.toLowerCase();
       // Sin cupos: los datos en pantalla quedaron viejos (otro camión tomó el
@@ -603,11 +606,6 @@ export const LoadsPage: React.FC = () => {
       if (status === 400 && lowerMsg.includes('cupos')) {
         refreshDetails();
         triggerRefresh();
-      }
-      if (status === 400 && (lowerMsg.includes('seguro') || lowerMsg.includes('póliza'))) {
-        setTimeout(() => {
-          navigate('/trucks');
-        }, 3000);
       }
     }
     return false;

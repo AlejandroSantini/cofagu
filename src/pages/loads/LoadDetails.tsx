@@ -45,6 +45,7 @@ import {
 } from "../../utils/cupos";
 import { uniqueTargetGroupRate } from "../../utils/rate";
 import { findSubloadForApplication } from "../../utils/subloads";
+import { insuranceDaysLeft } from "../../utils/insurance";
 
 const SecureImagePreview: React.FC<{
   src: string;
@@ -494,6 +495,14 @@ export const LoadDetails: React.FC<LoadDetailsProps> = ({
   };
 
   const isTruckInsuranceValid = (t: Truck) => {
+    // Un seguro aprobado pero ya vencido NO es válido: antes el camión
+    // aparecía elegible, el backend rechazaba la postulación y el
+    // transportista solo veía un cartel rojo. Vence a fin del día indicado
+    // (mismo criterio que los avisos de vencimiento).
+    const daysLeft = insuranceDaysLeft(t.cargoInsuranceExpiration);
+    if (daysLeft !== null && daysLeft < 0) {
+      return false;
+    }
     // Si el seguro de carga ha sido aprobado por la administración, la validación del seguro se considera válida
     if (t.cargoInsuranceStatus === "APPROVED") {
       return true;
@@ -775,9 +784,8 @@ export const LoadDetails: React.FC<LoadDetailsProps> = ({
                     (t.suspendedUntil
                       ? new Date(t.suspendedUntil) > new Date()
                       : false);
-                  const expired = t.cargoInsuranceExpiration
-                    ? new Date(t.cargoInsuranceExpiration) < new Date()
-                    : true;
+                  const daysLeft = insuranceDaysLeft(t.cargoInsuranceExpiration);
+                  const expired = daysLeft === null || daysLeft < 0;
 
                   let suffix = "";
                   if (isSuspended) {
