@@ -44,6 +44,10 @@ export const authService = {
 
   deleteUser: (id: number) => api.delete<ApiResponse<void>>(`/users/${id}`),
 
+  /** Solo ADMIN. Pone una clave temporal y deja al usuario con `mustChangePassword: true`. */
+  adminResetPassword: (id: number, password: string) =>
+    api.post<ApiResponse<User>>(`/users/${id}/reset-password`, { password }),
+
   changePassword: (newPassword: string) =>
     api.post<ApiResponse<void>>("/users/change-password", { newPassword }),
 

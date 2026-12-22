@@ -15,6 +15,7 @@ import { useConfirm } from '../hooks/useConfirm';
 import { getErrorMessage } from '../api/errorUtils';
 import { ErrorMessage } from '../components/ui/ErrorMessage';
 import { type User, type Carrier } from '../types';
+import { ResetPasswordButton } from '../components/users/ResetPasswordButton';
 
 export const UsersPage: React.FC = () => {
   const navigate = useNavigate();
@@ -226,9 +227,12 @@ export const UsersPage: React.FC = () => {
     },
     {
       header: 'Acciones',
-      className: 'w-20',
+      className: 'w-28',
       render: (u: User) => (
-        <Button variant="ghost" size="sm" icon={Trash2} iconClassName="text-rose-600" onClick={() => askDelete(u.id)} title="Eliminar" />
+        <div className="flex items-center gap-1">
+          <ResetPasswordButton user={u} />
+          <Button variant="ghost" size="sm" icon={Trash2} iconClassName="text-rose-600" onClick={() => askDelete(u.id)} title="Eliminar" />
+        </div>
       )
     }
   ];
