@@ -5,7 +5,7 @@ import { loadSchema, type LoadFormValues } from "../../schemas/load.schema";
 import { Input } from "../../components/ui/Input";
 import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
-import { MapPin, Calendar, DollarSign, Save, Truck, Users, Repeat } from "lucide-react";
+import { MapPin, Calendar, DollarSign, Save, Truck, Users, Repeat, AlertTriangle } from "lucide-react";
 import { carrierService, groupService } from "../../api/services";
 import { type CarrierGroup, type Load } from "../../types";
 import { isoToDateOnly } from "../../utils/dateOnly";
@@ -89,13 +89,26 @@ export const LoadForm: React.FC<LoadFormProps> = ({
     return initial;
   });
   const [excludedLogisticsIds, setExcludedLogisticsIds] = React.useState<Record<number, true>>({});
+  // Transportistas manejados por una logística destildada que el usuario
+  // volvió a tildar a mano: quedan incluidos aunque su logística no.
+  const [forcedIncludedCarrierIds, setForcedIncludedCarrierIds] = React.useState<Record<number, true>>({});
 
-  // Transportistas manejados por cada logística (managedById), para poder
-  // resolver "destildar esta logística" a sus transportistas puntuales.
-  // Se trae una sola vez, perezoso: recién cuando aparece alguna logística
-  // en el listado combinado.
-  const [managedCarriersByLogistics, setManagedCarriersByLogistics] = React.useState<Record<number, number[]> | null>(null);
+  // Padrón de transportistas (GET /carriers trae todos, sin paginar): de acá
+  // sale qué transportistas maneja cada logística (managedById) y el nombre
+  // de los excluidos que no figuran sueltos en el listado. Se trae una sola
+  // vez, perezoso: recién cuando aparece alguna logística en el listado o el
+  // viaje que se edita ya tenía excluidos.
+  const [carrierDirectory, setCarrierDirectory] = React.useState<{ id: number; name: string; managedById?: number | null }[] | null>(null);
   const [loadingManagedCarriers, setLoadingManagedCarriers] = React.useState(false);
+  const managedCarriersByLogistics = React.useMemo(() => {
+    if (!carrierDirectory) return null;
+    const map: Record<number, number[]> = {};
+    carrierDirectory.forEach((carrier) => {
+      if (carrier.managedById == null) return;
+      (map[carrier.managedById] ||= []).push(carrier.id);
+    });
+    return map;
+  }, [carrierDirectory]);
 
   const ensureGroupCarriersLoaded = React.useCallback((groupId: number) => {
     setGroupCarriers((prev) => {
@@ -128,24 +141,77 @@ export const LoadForm: React.FC<LoadFormProps> = ({
   // Trae los transportistas de TODAS las logísticas en un solo pedido
   // (ADMIN/OPERATOR ven el padrón completo) apenas aparece la primera
   // logística en el listado combinado — para poder resolver su exclusión.
+  const initialExcludedIds = React.useMemo(
+    () => (initialTrip?.excludedCarriers || []).map((e) => (typeof e === "number" ? e : e.carrierId)),
+    [initialTrip],
+  );
+
   React.useEffect(() => {
     const hasLogistics = combinedCarriers.some((c) => c.type === "logistics");
-    if (!hasLogistics || managedCarriersByLogistics !== null || loadingManagedCarriers) return;
+    const needsNames = combinedCarriers.length > 0 && initialExcludedIds.length > 0;
+    if ((!hasLogistics && !needsNames) || carrierDirectory !== null || loadingManagedCarriers) return;
     setLoadingManagedCarriers(true);
     carrierService
       .getCarriers()
       .then((res) => {
         if (!res.data.success || !res.data.data) return;
-        const map: Record<number, number[]> = {};
-        res.data.data.forEach((carrier) => {
-          if (carrier.managedById == null) return;
-          (map[carrier.managedById] ||= []).push(carrier.id);
-        });
-        setManagedCarriersByLogistics(map);
+        setCarrierDirectory(
+          res.data.data.map((c) => ({ id: c.id, name: c.name, managedById: c.managedById })),
+        );
       })
       .catch(() => {})
       .finally(() => setLoadingManagedCarriers(false));
-  }, [combinedCarriers, managedCarriersByLogistics, loadingManagedCarriers]);
+  }, [combinedCarriers, carrierDirectory, loadingManagedCarriers, initialExcludedIds]);
+
+  // Quién queda REALMENTE afuera de este viaje — lo mismo que se manda en
+  // `excludedCarriers`. Antes, destildar una logística excluía a todos sus
+  // transportistas pero en el listado seguían apareciendo tildados: el admin
+  // no veía que estaba dejando afuera a ~20 transportistas (reporte
+  // 2026-12-15, un productor dejó de recibir los viajes sin que nadie lo
+  // supiera). Ahora el listado y el resumen salen de este mismo cálculo.
+  const exclusion = React.useMemo(() => {
+    const listedCarrierIds = new Set(
+      combinedCarriers.filter((c) => c.type === "carrier").map((c) => c.id),
+    );
+    // Al editar, las exclusiones que se habían resuelto desde una logística
+    // son ids de transportistas que no figuran sueltos en el listado: se
+    // conservan tal cual (si no, el viaje se los volvería a mandar).
+    const keptInitial = initialExcludedIds.filter((id) => !listedCarrierIds.has(id));
+    const byLogistics = new Map<number, string>();
+    combinedCarriers
+      .filter((c) => c.type === "logistics" && excludedLogisticsIds[c.id])
+      .forEach((logistics) => {
+        (managedCarriersByLogistics?.[logistics.id] || []).forEach((carrierId) => {
+          if (!forcedIncludedCarrierIds[carrierId] && !byLogistics.has(carrierId)) {
+            byLogistics.set(carrierId, logistics.name);
+          }
+        });
+      });
+    const ids = new Set<number>([
+      ...keptInitial,
+      ...combinedCarriers
+        .filter((c) => c.type === "carrier" && excludedCarrierIds[c.id])
+        .map((c) => c.id),
+      ...byLogistics.keys(),
+    ]);
+    return { ids, byLogistics };
+  }, [
+    combinedCarriers,
+    initialExcludedIds,
+    excludedCarrierIds,
+    excludedLogisticsIds,
+    forcedIncludedCarrierIds,
+    managedCarriersByLogistics,
+  ]);
+
+  const excludedNames = React.useMemo(() => {
+    const names = new Map<number, string>();
+    carrierDirectory?.forEach((c) => names.set(c.id, c.name));
+    combinedCarriers.filter((c) => c.type === "carrier").forEach((c) => names.set(c.id, c.name));
+    return [...exclusion.ids]
+      .map((id) => names.get(id) || `Transportista #${id}`)
+      .sort((a, b) => a.localeCompare(b));
+  }, [exclusion, carrierDirectory, combinedCarriers]);
 
   const anyCheckedGroupStillLoading = Object.entries(selectedGroups).some(
     ([groupId, state]) => state.checked && loadingGroupCarriers[Number(groupId)],
@@ -227,32 +293,14 @@ export const LoadForm: React.FC<LoadFormProps> = ({
 
     // Solo transportistas/logísticas que siguen apareciendo en el listado
     // combinado (de los grupos actualmente tildados) — evita arrastrar
-    // exclusiones "fantasma" de un grupo que se destildó después.
-    // Una logística excluida se resuelve a los ids de carrier de TODOS los
-    // transportistas que maneja (el payload del backend es por carrierId).
-    // Al editar, las exclusiones que se habían resuelto desde una logística
-    // son ids de transportistas que no figuran sueltos en el listado: se
-    // conservan tal cual (si no, el viaje se los volvería a mandar).
-    const listedCarrierIds = new Set(
-      combinedCarriers.filter((c) => c.type === "carrier").map((c) => c.id),
-    );
-    const keptInitialExclusions = (initialTrip?.excludedCarriers || [])
-      .map((e) => (typeof e === "number" ? e : e.carrierId))
-      .filter((id) => !listedCarrierIds.has(id));
-    const excludedCarriers = [
-      ...keptInitialExclusions,
-      ...combinedCarriers
-        .filter((c) => c.type === "carrier" && excludedCarrierIds[c.id])
-        .map((c) => c.id),
-      ...combinedCarriers
-        .filter((c) => c.type === "logistics" && excludedLogisticsIds[c.id])
-        .flatMap((c) => managedCarriersByLogistics?.[c.id] || []),
-    ];
-
+    // exclusiones "fantasma" de un grupo que se destildó después. Una
+    // logística excluida se resuelve a los ids de carrier de TODOS los
+    // transportistas que maneja (el payload del backend es por carrierId),
+    // salvo los que se volvieron a tildar a mano. Ver `exclusion`.
     onSubmit({
       ...data,
       targetGroups: targetGroupsPayload,
-      excludedCarriers: [...new Set(excludedCarriers)],
+      excludedCarriers: [...exclusion.ids],
     });
   };
 
@@ -554,10 +602,35 @@ export const LoadForm: React.FC<LoadFormProps> = ({
                   Transportistas y Logísticas Incluidas en este Viaje
                 </h4>
                 <p className="text-xs text-slate-400 dark:text-zinc-500">
-                  Destildá a quien no quieras que reciba esta publicación puntual — el grupo original no se modifica. Destildar una logística excluye a todos los transportistas que maneja.
+                  Destildá a quien no quieras que reciba esta publicación puntual — el grupo original no se modifica. Destildar una logística deja afuera también a todos los transportistas que maneja.
                 </p>
               </div>
             </div>
+
+            {combinedCarriers.length > 0 && (
+              exclusion.ids.size > 0 ? (
+                <div
+                  data-testid="excluded-carriers-summary"
+                  className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 flex items-start gap-3"
+                >
+                  <AlertTriangle size={20} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-sm font-bold text-amber-800 dark:text-amber-300">
+                      {exclusion.ids.size === 1
+                        ? "1 transportista queda afuera de este viaje"
+                        : `${exclusion.ids.size} transportistas quedan afuera de este viaje`}
+                    </p>
+                    <p className="text-xs text-amber-800/90 dark:text-amber-300/90 break-words">
+                      No les llega la notificación ni lo ven en Disponibles: {excludedNames.join(", ")}.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p data-testid="excluded-carriers-summary" className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  Todos los transportistas de los grupos tildados reciben este viaje.
+                </p>
+              )
+            )}
 
             {anyCheckedGroupStillLoading && combinedCarriers.length === 0 ? (
               <div className="bg-slate-50 dark:bg-zinc-900/50 rounded-md p-4 sm:p-5 border border-slate-100 dark:border-zinc-800 space-y-3">
@@ -573,9 +646,10 @@ export const LoadForm: React.FC<LoadFormProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {combinedCarriers.map((carrier) => {
                     const isLogistics = carrier.type === "logistics";
+                    const excludedByLogistics = isLogistics ? undefined : exclusion.byLogistics.get(carrier.id);
                     const excluded = isLogistics
                       ? !!excludedLogisticsIds[carrier.id]
-                      : !!excludedCarrierIds[carrier.id];
+                      : !!excludedCarrierIds[carrier.id] || !!excludedByLogistics;
                     const pendingManagedCarriers = isLogistics && managedCarriersByLogistics === null;
                     return (
                       <label
@@ -588,24 +662,55 @@ export const LoadForm: React.FC<LoadFormProps> = ({
                           checked={!excluded}
                           disabled={pendingManagedCarriers}
                           onChange={(e) => {
-                            const setFn = isLogistics ? setExcludedLogisticsIds : setExcludedCarrierIds;
-                            setFn((prev) => {
+                            const include = e.target.checked;
+                            if (isLogistics) {
+                              setExcludedLogisticsIds((prev) => {
+                                const next = { ...prev };
+                                if (include) delete next[carrier.id];
+                                else next[carrier.id] = true;
+                                return next;
+                              });
+                              // Destildar/retildar la logística vuelve a aplicar
+                              // a todos sus transportistas (descarta re-inclusiones
+                              // manuales anteriores).
+                              const managed = managedCarriersByLogistics?.[carrier.id] || [];
+                              setForcedIncludedCarrierIds((prev) => {
+                                const next = { ...prev };
+                                managed.forEach((id) => delete next[id]);
+                                return next;
+                              });
+                              return;
+                            }
+                            setExcludedCarrierIds((prev) => {
                               const next = { ...prev };
-                              if (e.target.checked) delete next[carrier.id];
+                              if (include) delete next[carrier.id];
                               else next[carrier.id] = true;
+                              return next;
+                            });
+                            setForcedIncludedCarrierIds((prev) => {
+                              const next = { ...prev };
+                              if (include && excludedByLogistics) next[carrier.id] = true;
+                              else delete next[carrier.id];
                               return next;
                             });
                           }}
                           className="rounded h-4 w-4 shrink-0 text-emerald-600 border-slate-300 focus:ring-emerald-500"
                         />
-                        <span
-                          className={`text-sm font-medium truncate ${
-                            excluded
-                              ? "text-slate-400 dark:text-zinc-500 line-through"
-                              : "text-slate-700 dark:text-zinc-300"
-                          }`}
-                        >
-                          {carrier.name}
+                        <span className="min-w-0 flex flex-col">
+                          <span
+                            className={`text-sm font-medium truncate ${
+                              excluded
+                                ? "text-slate-400 dark:text-zinc-500 line-through"
+                                : "text-slate-700 dark:text-zinc-300"
+                            }`}
+                          >
+                            {carrier.name}
+                          </span>
+                          {excludedByLogistics && !excludedCarrierIds[carrier.id] && (
+                            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 truncate">
+                              Afuera junto con {excludedByLogistics}
+                            </span>
+                          )}
                         </span>
                         {isLogistics && (
                           <span className="shrink-0 text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 px-1.5 py-0.5 rounded-sm">

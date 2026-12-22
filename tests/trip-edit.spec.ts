@@ -77,6 +77,23 @@ async function mockTrip(
 }
 
 test.describe("Editar viaje (solo el creador)", () => {
+  test("al editar, el resumen muestra también a los excluidos que no figuran sueltos en el listado", async ({ page }) => {
+    await loginAs(page, "ADMIN");
+    // El 3 figura en el grupo; el 77 quedó excluido al publicar (p. ej. vía
+    // una logística) y no aparece suelto: antes no se veía en ningún lado.
+    await mockTrip(page, { ...TRIP, excludedCarriers: [{ tripId: 15, carrierId: 3 }, { tripId: 15, carrierId: 77 }] });
+    await page.route("**/api/carriers", (r) =>
+      fulfill(r, apiOk([{ id: 3, name: "Transporte Excluido" }, { id: 77, name: "Productor Oculto", managedById: 30 }])),
+    );
+
+    await page.goto("/loads/15?type=trip");
+    await page.getByRole("button", { name: "Editar Viaje" }).click();
+
+    const summary = page.getByTestId("excluded-carriers-summary");
+    await expect(summary).toContainText("2 transportistas quedan afuera de este viaje");
+    await expect(summary).toContainText("Productor Oculto, Transporte Excluido");
+  });
+
   test("el creador edita: formulario precargado y PUT con los cambios, sin perder tarifas ni excluidos", async ({ page }) => {
     await loginAs(page, "ADMIN");
     const { puts } = await mockTrip(page, TRIP);

@@ -159,4 +159,103 @@ test.describe("Publicar Carga — exclusión de transportistas por grupo", () =>
     expect(postedBody!.excludedCarriers).toEqual(expect.arrayContaining([40, 41]));
     expect(postedBody!.excludedCarriers).toHaveLength(2);
   });
+
+  /**
+   * Reporte 2026-12-15: un productor dejó de recibir los viajes. Al publicar
+   * se destildaba una logística, eso excluía a sus ~20 transportistas, pero
+   * en el listado seguían apareciendo tildados y nadie lo notaba. Ahora el
+   * listado y el resumen muestran a quién se deja afuera de verdad.
+   */
+  const GROUP_WITH_MANAGED_MEMBER = {
+    ...GROUP_WITH_MEMBERS,
+    members: [
+      ...GROUP_WITH_MEMBERS.members,
+      // Cliente de Gamma 1 también es miembro directo del grupo.
+      { id: 40, member_type: "carrier", name: "Cliente de Gamma 1" },
+    ],
+  };
+  const CARRIERS_WITH_GAMMA = [
+    { id: 10, name: "Transporte Alfa", managedById: null },
+    { id: 20, name: "Transporte Beta", managedById: null },
+    { id: 40, name: "Cliente de Gamma 1", managedById: 30 },
+    { id: 41, name: "Cliente de Gamma 2", managedById: 30 },
+  ];
+
+  async function openWithGamma(page: import("@playwright/test").Page) {
+    await loginAs(page, "ADMIN");
+    await page.route("**/api/groups", (r) => fulfill(r, apiOk([GROUP])));
+    await page.route("**/api/groups/1", (r) => fulfill(r, apiOk(GROUP_WITH_MANAGED_MEMBER)));
+    await page.route("**/api/carriers", (r) => fulfill(r, apiOk(CARRIERS_WITH_GAMMA)));
+    const posted: { excludedCarriers?: number[] }[] = [];
+    await page.route("**/api/trips*", (route) => {
+      if (route.request().method() === "POST") {
+        posted.push(JSON.parse(route.request().postData() || "{}"));
+        return fulfill(route, apiOk({ id: 1 }));
+      }
+      return fulfill(route, apiOk([]));
+    });
+    await page.goto("/loads");
+    await page.getByRole("button", { name: "Publicar Carga" }).click();
+    await expect(page.getByText("Transportistas y Logísticas Incluidas en este Viaje")).toBeVisible();
+    return posted;
+  }
+
+  test("sin excluidos, el resumen dice que todos reciben el viaje", async ({ page }) => {
+    await openWithGamma(page);
+    await expect(page.getByTestId("excluded-carriers-summary")).toHaveText(
+      "Todos los transportistas de los grupos tildados reciben este viaje.",
+    );
+  });
+
+  test("destildar una logística muestra destildados a sus transportistas y el resumen con nombres", async ({ page }) => {
+    await openWithGamma(page);
+    const gamma = page.locator("label", { hasText: /^Logística Gamma/ }).locator('input[type="checkbox"]');
+    await expect(gamma).toBeEnabled();
+    await gamma.uncheck();
+
+    const clientLabel = page.locator("label", { hasText: "Cliente de Gamma 1" });
+    await expect(clientLabel.locator('input[type="checkbox"]')).not.toBeChecked();
+    await expect(clientLabel.getByText("Afuera junto con Logística Gamma")).toBeVisible();
+
+    const summary = page.getByTestId("excluded-carriers-summary");
+    await expect(summary).toContainText("2 transportistas quedan afuera de este viaje");
+    // Incluye al que no figura suelto en el listado.
+    await expect(summary).toContainText("Cliente de Gamma 1, Cliente de Gamma 2");
+    // Los demás siguen tildados y no figuran en el resumen.
+    await expect(page.locator("label", { hasText: "Transporte Alfa" }).locator('input[type="checkbox"]')).toBeChecked();
+    await expect(summary).not.toContainText("Transporte Alfa");
+  });
+
+  test("volver a tildar a un transportista de esa logística lo deja incluido", async ({ page }) => {
+    const posted = await openWithGamma(page);
+    await page.locator("label", { hasText: /^Logística Gamma/ }).locator('input[type="checkbox"]').uncheck();
+
+    const client = page.locator("label", { hasText: "Cliente de Gamma 1" }).locator('input[type="checkbox"]');
+    await client.check();
+    await expect(client).toBeChecked();
+    await expect(page.getByText("Afuera junto con Logística Gamma")).toHaveCount(0);
+    await expect(page.getByTestId("excluded-carriers-summary")).toContainText("1 transportista queda afuera de este viaje");
+
+    await publishBasics(page);
+    await page.getByRole("button", { name: "Publicar", exact: true }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0].excludedCarriers).toEqual([41]);
+  });
+
+  test("retildar la logística vuelve a incluir a todos sus transportistas", async ({ page }) => {
+    const posted = await openWithGamma(page);
+    const gamma = page.locator("label", { hasText: /^Logística Gamma/ }).locator('input[type="checkbox"]');
+    await gamma.uncheck();
+    await gamma.check();
+
+    await expect(page.locator("label", { hasText: "Cliente de Gamma 1" }).locator('input[type="checkbox"]')).toBeChecked();
+    await expect(page.getByTestId("excluded-carriers-summary")).toHaveText(
+      "Todos los transportistas de los grupos tildados reciben este viaje.",
+    );
+
+    await publishBasics(page);
+    await page.getByRole("button", { name: "Publicar", exact: true }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0].excludedCarriers).toEqual([]);
+  });
 });
