@@ -3,9 +3,9 @@ import { useForm } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { carrierSchema, type CarrierFormValues } from '../schemas/carrier.schema';
-import { carrierService } from '../api/services';
+import { authService, carrierService } from '../api/services';
 
-import { type Carrier } from '../types';
+import { type Carrier, type User } from '../types';
 
 import { getErrorMessage } from '../api/errorUtils';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -83,6 +83,34 @@ export const CarriersPage: React.FC = () => {
 
   const canWrite = useAuthStore((state) => state.canWrite());
   const isLogistics = useAuthStore((state) => state.isLogistics());
+  const isAdmin = useAuthStore((state) => state.isAdmin());
+
+  // Cuentas de acceso por transportista, para la llave "Restablecer clave" del
+  // listado (pedido de un admin: crea las cuentas desde acá, no desde
+  // Personal / Usuarios). `GET /carriers` no trae los usuarios, pero
+  // `GET /users` devuelve la lista COMPLETA sin paginar (confirmado contra el
+  // backend real: ignora page/limit/search), así que alcanza con traerla una
+  // vez y agrupar por carrierId. Solo ADMIN: el endpoint de reset es solo suyo.
+  const [carrierAccounts, setCarrierAccounts] = useState<User[]>([]);
+  const [accountsTrigger, setAccountsTrigger] = useState(0);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let ignore = false;
+    authService.getUsers()
+      .then((res) => {
+        if (!ignore) setCarrierAccounts((res.data.data || []).filter((u) => u.role === 'CARRIER'));
+      })
+      .catch((err: unknown) => console.error('Error cargando cuentas de transportistas', err));
+    return () => { ignore = true; };
+  }, [isAdmin, accountsTrigger]);
+  const accountsByCarrier = React.useMemo(() => {
+    const map = new Map<number, User[]>();
+    for (const u of carrierAccounts) {
+      if (u.carrierId == null) continue;
+      map.set(u.carrierId, [...(map.get(u.carrierId) ?? []), u]);
+    }
+    return map;
+  }, [carrierAccounts]);
 
 
   const {
@@ -217,10 +245,8 @@ export const CarriersPage: React.FC = () => {
   };
 
   // Sin filtro de respaldo client-side a propósito: lo que se muestra es
-  // exactamente lo que devuelve el backend para `search`/`page`/`limit`,
-  // nada más. Hoy el backend los ignora, así que el buscador no filtra
-  // todavía (muestra siempre todo) — el día que el backend lo implemente,
-  // empieza a funcionar solo, sin tocar nada de acá.
+  // exactamente lo que devuelve el backend para `search`/`page`/`limit`
+  // (el backend pagina y busca de verdad, confirmado 2026-12-22).
 
 
   const handleEdit = (carrier: Carrier) => {
@@ -274,6 +300,7 @@ export const CarriersPage: React.FC = () => {
         handleBack();
         setLoading(true);
         await fetchCarriers();
+        setAccountsTrigger((n) => n + 1);
         if (!editingId && !isLogistics && createdCarrier.user) {
           setCredentialsModal({
             email: createdCarrier.user.email,
@@ -468,6 +495,7 @@ export const CarriersPage: React.FC = () => {
             onRowClick={handleRowClick}
             canWrite={canWrite}
             onDeleteConfirm={askDelete}
+            accountsByCarrier={accountsByCarrier}
             // Server-side siempre, nunca el fallback de paginación local de
             // `Table` (que cortaría de a 10 por su cuenta). Con paginación
             // real del backend, pageSize = su `limit`. Sin ella (caso de

@@ -195,7 +195,7 @@ const CarrierDetails: React.FC<CarrierDetailsProps> = ({
                   { header: 'Nombre', render: (u: User) => <span className="font-bold text-slate-900 dark:text-white">{u.name}</span> },
                   { header: 'Email', render: (u: User) => <span className="text-slate-600 dark:text-zinc-400">{u.email}</span> },
                   { header: 'Rol de Acceso', render: (u: User) => <span className="text-xs bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 font-bold px-2 py-1 rounded-sm">{u.role}</span> },
-                  { header: 'Acciones', className: 'w-20', render: (u: User) => <ResetPasswordButton user={u} /> },
+                  { header: 'Acciones', className: 'w-20', render: (u: User) => <ResetPasswordButton users={[u]} /> },
                 ]}
                 data={carrier.users || []}
                 emptyMessage="Este transportista no tiene cuentas de usuario creadas."

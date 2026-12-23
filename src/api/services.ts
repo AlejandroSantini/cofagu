@@ -32,6 +32,7 @@ export const authService = {
 
   getMe: () => api.get<ApiResponse<User>>("/users/me"),
 
+  /** Lista COMPLETA, sin paginar: el backend ignora page/limit/search/role (confirmado 2026-12-22). */
   getUsers: () => api.get<ApiResponse<User[]>>("/users"),
 
   getUser: (id: number) => api.get<ApiResponse<User>>(`/users/${id}`),
@@ -67,9 +68,9 @@ export const authService = {
 // --- CARRIERS ---
 export const carrierService = {
   getCarriers: (params?: {
-    /** Server-side cuando el backend lo soporte. Hoy lo ignora (confirmado contra el backend real). */
+    /** Búsqueda server-side (nombre, CUIT, email, teléfono). */
     search?: string;
-    /** Paginación server-side. Hoy el backend ignora page/limit y devuelve todo siempre. */
+    /** Paginación server-side. Sin page/limit devuelve todos. */
     page?: number;
     limit?: number;
     /** Filtra solo auto-aceptados (true) o manuales (false). Omitir trae todos. */

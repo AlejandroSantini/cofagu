@@ -140,10 +140,13 @@ puede estar en otra página y el buscador parece roto.
   con `/trucks`). Ahí no hay páginas escondidas donde buscar, así que
   filtrar en memoria es correcto y no hace falta nada del backend. Casos
   hoy: "Mis Camiones en este Viaje" (`LoadDetails`, sale de `applications`
-  dentro de `GET /trips/:id`) y "Empresas Transportistas"
-  (`CarriersPage`, `GET /carriers` — confirmado que ignora `page`/`limit`
-  por completo, siempre devuelve todo). Si se agrega otro caso así, dejar
-  el comentario explicando por qué no es server-side, igual que estos dos.
+  dentro de `GET /trips/:id`) y "Personal / Usuarios" (`UsersPage`,
+  `GET /users` — confirmado 2026-12-22 que ignora `page`/`limit`/`search`/`role`,
+  siempre devuelve todo; `CarriersPage` también lo usa para saber las cuentas
+  de cada transportista). Si se agrega otro caso así, dejar el comentario
+  explicando por qué no es server-side, igual que estos dos.
+  ("Empresas Transportistas" era un caso así hasta 2026-12: `GET /carriers`
+  ya pagina y busca de verdad, y `CarriersPage` es server-side.)
   **Esta excepción vence el día que el endpoint empiece a paginar de
   verdad** — si eso pasa, el filtro local hay que migrarlo a `?search=`
   server-side de inmediato (volver a esta regla), no dejarlo como está.

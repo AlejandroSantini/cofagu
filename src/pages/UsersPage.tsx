@@ -14,6 +14,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { useConfirm } from '../hooks/useConfirm';
 import { getErrorMessage } from '../api/errorUtils';
 import { ErrorMessage } from '../components/ui/ErrorMessage';
+import { SearchInput } from '../components/ui/SearchInput';
 import { type User, type Carrier } from '../types';
 import { ResetPasswordButton } from '../components/users/ResetPasswordButton';
 
@@ -27,6 +28,7 @@ export const UsersPage: React.FC = () => {
   const [fetching, setFetching] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
 
   const { toast, showToast, hideToast } = useToast();
   const { isOpen: isDelOpen, data: delData, ask: askDelete, confirm: confirmDelete, cancel: cancelDelete } = useConfirm<number>();
@@ -115,6 +117,22 @@ export const UsersPage: React.FC = () => {
     fetchSelectedUser();
     return () => { active = false; };
   }, [id]);
+
+  // Solo el personal propio: las cuentas de transportistas (164 de 187) se
+  // manejan desde Transportistas, donde el admin las crea y ahora también les
+  // restablece la clave (pedido explícito de un admin por video).
+  //
+  // Búsqueda en memoria A PROPÓSITO (excepción de CLAUDE.md, "Buscadores y
+  // filtros"): `GET /users` devuelve la lista COMPLETA sin paginar e ignora
+  // page/limit/search/role (confirmado contra el backend real 2026-12-22), así
+  // que no hay páginas escondidas. Si el endpoint empieza a paginar, esto pasa
+  // a `?search=` server-side.
+  const staffUsers = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return users
+      .filter((u) => u.role !== 'CARRIER')
+      .filter((u) => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+  }, [users, search]);
 
   const handleEdit = (user: User) => {
     navigate(`/users/${user.id}`);
@@ -230,7 +248,7 @@ export const UsersPage: React.FC = () => {
       className: 'w-28',
       render: (u: User) => (
         <div className="flex items-center gap-1">
-          <ResetPasswordButton user={u} />
+          <ResetPasswordButton users={[u]} />
           <Button variant="ghost" size="sm" icon={Trash2} iconClassName="text-rose-600" onClick={() => askDelete(u.id)} title="Eliminar" />
         </div>
       )
@@ -299,7 +317,7 @@ export const UsersPage: React.FC = () => {
       <div className="flex flex-col gap-4 mb-8">
         <PageHeader 
           title={showForm ? (editingId ? "Editar Personal" : "Registrar Personal") : "Gestión de Personal"}
-          description={showForm ? "Modifica los datos de acceso." : "Administración de usuarios y roles del sistema. Haz clic en una fila para editar."}
+          description={showForm ? "Modifica los datos de acceso." : "Usuarios del personal y logísticas. Las cuentas de transportistas se manejan desde Transportistas. Hacé clic en una fila para editar."}
         />
         <Button 
           variant={showForm ? "outline" : "primary"}
@@ -369,7 +387,9 @@ export const UsersPage: React.FC = () => {
                   { value: 'TECHNICAL_CENTER', label: 'Empleado: Centro Agrotécnico (Visualización)' },
                   { value: 'OPERATOR', label: 'Empleado: Operador' },
                   { value: 'CONTROL_VIAJES', label: 'Empleado: Control de Viajes (Descarga / CTG)' },
-                  { value: 'CARRIER', label: 'Transportistas' },
+                  // Las cuentas de transportista se crean desde Transportistas;
+                  // la opción queda solo para editar una que ya lo sea.
+                  ...(editingId && formData.role === 'CARRIER' ? [{ value: 'CARRIER', label: 'Transportistas' }] : []),
                   { value: 'LOGISTICS', label: 'Logísticas' }
                 ]}
                 value={formData.role}
@@ -401,12 +421,26 @@ export const UsersPage: React.FC = () => {
           </form>
         </div>
       ) : (
-        <Table
-          columns={columns}
-          data={users}
-          isLoading={fetching}
-          onRowClick={handleEdit}
-        />
+        <div className="bg-white dark:bg-zinc-900 rounded-md border border-slate-200 dark:border-zinc-800 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <SearchInput
+              containerClassName="w-full sm:w-64"
+              placeholder="Buscar por nombre o email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <span className="shrink-0 self-start sm:self-auto text-xs bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 px-3 py-1 rounded-full font-bold">
+              Total: {staffUsers.length}
+            </span>
+          </div>
+          <Table
+            columns={columns}
+            data={staffUsers}
+            isLoading={fetching}
+            onRowClick={handleEdit}
+            emptyMessage={search.trim() ? 'No hay usuarios que coincidan con la búsqueda.' : 'No hay usuarios cargados.'}
+          />
+        </div>
       )}
     </div>
   );
