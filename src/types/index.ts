@@ -310,6 +310,18 @@ export interface ApiResponse<T> {
   };
 }
 
+/** Fila de `GET /carriers/applications-summary`: postulaciones de un
+ * transportista agrupadas por estado. Solo vienen los que tienen al menos una. */
+export interface CarrierApplicationsSummary {
+  carrierId: number;
+  carrierName: string;
+  total: number;
+  accepted: number;
+  rejected: number;
+  cancelled: number;
+  pending: number;
+}
+
 export interface CreateCarrierPayload {
   name: string;
   cuit: string;

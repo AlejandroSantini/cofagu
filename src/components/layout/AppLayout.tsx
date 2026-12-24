@@ -17,6 +17,7 @@ import {
   ParkingSquare,
   Fuel,
   Zap,
+  BarChart3,
 } from "lucide-react";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
@@ -110,6 +111,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
     ...(isStaff && !isRestricted && !isBalancero
       ? [{ label: "Transportistas", icon: Truck, path: "/carriers" }]
+      : []),
+    ...(isAdmin || isLogistics || user?.role === "OPERATOR"
+      ? [{ label: "Postulaciones por Transportista", icon: BarChart3, path: "/applications-summary" }]
       : []),
     ...((isCarrier || isLogistics || isAdmin) && !isControlViajes
       ? [

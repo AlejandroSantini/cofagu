@@ -14,6 +14,7 @@ import {
   type CarrierDocument,
   type CarrierGroup,
   type Application,
+  type CarrierApplicationsSummary,
   type Invoice,
   type Notification,
   type GroupMemberType,
@@ -76,6 +77,20 @@ export const carrierService = {
     /** Filtra solo auto-aceptados (true) o manuales (false). Omitir trae todos. */
     autoAccept?: boolean;
   }) => api.get<ApiResponse<Carrier[]>>("/carriers", { params }),
+  /**
+   * Postulaciones por transportista (total / aceptadas / rechazadas /
+   * canceladas / pendientes). Búsqueda y paginación server-side; `from`/`to`
+   * (YYYY-MM-DD) filtran por fecha de postulación. ADMIN/OPERATOR ven todos;
+   * LOGISTICS solo los que tiene a cargo.
+   */
+  getApplicationsSummary: (params: {
+    search?: string;
+    page?: number;
+    limit?: number;
+    from?: string;
+    to?: string;
+  }) =>
+    api.get<ApiResponse<CarrierApplicationsSummary[]>>("/carriers/applications-summary", { params }),
   getCarrier: (id: number) => api.get<ApiResponse<Carrier>>(`/carriers/${id}`),
   createCarrier: (data: CreateCarrierPayload) =>
     api.post<ApiResponse<Carrier>>("/carriers", data),

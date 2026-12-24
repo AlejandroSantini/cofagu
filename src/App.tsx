@@ -24,6 +24,7 @@ import { InvoicesPage } from './pages/InvoicesPage';
 
 import { GroupsPage } from './pages/GroupsPage';
 import { AutoAcceptCarriersPage } from './pages/AutoAcceptCarriersPage';
+import { ApplicationsSummaryPage } from './pages/ApplicationsSummaryPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import NotificationsPage from './pages/NotificationsPage';
@@ -170,6 +171,19 @@ function App() {
               <AppLayout>
                 <RoleGate allowedRoles={['ADMIN']}>
                   <GroupsPage />
+                </RoleGate>
+              </AppLayout>
+            ) : <Navigate to="/login" />
+          }
+        />
+
+        <Route
+          path="/applications-summary"
+          element={
+            token ? (
+              <AppLayout>
+                <RoleGate allowedRoles={['ADMIN', 'OPERATOR', 'LOGISTICS']}>
+                  <ApplicationsSummaryPage />
                 </RoleGate>
               </AppLayout>
             ) : <Navigate to="/login" />
