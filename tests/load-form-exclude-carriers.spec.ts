@@ -258,4 +258,104 @@ test.describe("Publicar Carga — exclusión de transportistas por grupo", () =>
     await expect.poll(() => posted.length).toBe(1);
     expect(posted[0].excludedCarriers).toEqual([]);
   });
+
+  /**
+   * Reporte 2026-12-22 (Tano, captura por WhatsApp): destildó una logística y
+   * el resumen seguía diciendo "Todos los transportistas … reciben este
+   * viaje". Era una logística sin ningún transportista a cargo en el padrón
+   * (ningún carrier con su managedById), así que no excluía a nadie — pero
+   * la pantalla no lo explicaba y parecía que destildar no hacía nada.
+   */
+  test("destildar una logística sin transportistas a cargo lo explica en el resumen", async ({ page }) => {
+    await loginAs(page, "ADMIN");
+    await page.route("**/api/groups", (r) => fulfill(r, apiOk([GROUP])));
+    await page.route("**/api/groups/1", (r) =>
+      fulfill(r, apiOk({ ...GROUP_WITH_MEMBERS, members: [...GROUP_WITH_MEMBERS.members, { id: 31, member_type: "logistics", name: "Logística Vacía" }] })),
+    );
+    await page.route("**/api/carriers", (r) => fulfill(r, apiOk(CARRIERS_WITH_GAMMA)));
+    const posted: { excludedCarriers?: number[] }[] = [];
+    await page.route("**/api/trips*", (route) => {
+      if (route.request().method() === "POST") {
+        posted.push(JSON.parse(route.request().postData() || "{}"));
+        return fulfill(route, apiOk({ id: 1 }));
+      }
+      return fulfill(route, apiOk([]));
+    });
+    await page.goto("/loads");
+    await page.getByRole("button", { name: "Publicar Carga" }).click();
+
+    const emptyRow = page.locator("label", { hasText: /^Logística Vacía/ });
+    const gammaRow = page.locator("label", { hasText: /^Logística Gamma/ });
+    // Cada logística dice cuántos transportistas tiene a cargo.
+    await expect(emptyRow.getByText("Sin transportistas a cargo")).toBeVisible();
+    await expect(gammaRow.getByText("2 transportistas a cargo")).toBeVisible();
+
+    await emptyRow.locator('input[type="checkbox"]').uncheck();
+    const summary = page.getByTestId("excluded-carriers-summary");
+    await expect(summary).toContainText("Ningún transportista queda afuera de este viaje");
+    await expect(summary).toContainText("Destildaste a Logística Vacía, pero no tiene transportistas a cargo en el sistema");
+    await expect(summary).not.toContainText("Todos los transportistas");
+
+    // Junto con una logística que sí tiene transportistas: los dos avisos.
+    await gammaRow.locator('input[type="checkbox"]').uncheck();
+    await expect(summary).toContainText("2 transportistas quedan afuera de este viaje");
+    await expect(summary).toContainText("Destildaste a Logística Vacía");
+
+    // Retildarla vuelve al estado normal.
+    await gammaRow.locator('input[type="checkbox"]').check();
+    await emptyRow.locator('input[type="checkbox"]').check();
+    await expect(summary).toHaveText("Todos los transportistas de los grupos tildados reciben este viaje.");
+
+    await publishBasics(page);
+    await page.getByRole("button", { name: "Publicar", exact: true }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0].excludedCarriers).toEqual([]);
+  });
+
+  /**
+   * Backend 2026-12-23: cuando una logística da de alta un CUIT que ya
+   * existía, el vínculo queda en `logisticsManagers` (N:M) y `managedById`
+   * sigue apuntando a la logística creadora. Destildar una logística tiene
+   * que dejar afuera también a esos transportistas.
+   */
+  test("destildar una logística incluye a los vinculados por logisticsManagers", async ({ page }) => {
+    await loginAs(page, "ADMIN");
+    await page.route("**/api/groups", (r) => fulfill(r, apiOk([GROUP])));
+    await page.route("**/api/groups/1", (r) => fulfill(r, apiOk(GROUP_WITH_MEMBERS)));
+    await page.route("**/api/carriers", (r) =>
+      fulfill(r, apiOk([
+        { id: 10, name: "Transporte Alfa", managedById: null, logisticsManagers: [] },
+        // Creado por Gamma (30) y también vinculado a ella: no se cuenta dos veces.
+        { id: 40, name: "Propio de Gamma", managedById: 30, logisticsManagers: [{ id: 30, name: "Logística Gamma" }] },
+        // Creado por otra logística (99), vinculado después a Gamma.
+        { id: 50, name: "Vinculado a Gamma", managedById: 99, logisticsManagers: [{ id: 30, name: "Logística Gamma" }] },
+        // De otra logística, sin relación con Gamma.
+        { id: 60, name: "De Otra Logística", managedById: 99, logisticsManagers: [] },
+      ])),
+    );
+    const posted: { excludedCarriers?: number[] }[] = [];
+    await page.route("**/api/trips*", (route) => {
+      if (route.request().method() === "POST") {
+        posted.push(JSON.parse(route.request().postData() || "{}"));
+        return fulfill(route, apiOk({ id: 1 }));
+      }
+      return fulfill(route, apiOk([]));
+    });
+    await page.goto("/loads");
+    await page.getByRole("button", { name: "Publicar Carga" }).click();
+
+    const gammaRow = page.locator("label", { hasText: /^Logística Gamma/ });
+    await expect(gammaRow.getByText("2 transportistas a cargo")).toBeVisible();
+    await gammaRow.locator('input[type="checkbox"]').uncheck();
+
+    const summary = page.getByTestId("excluded-carriers-summary");
+    await expect(summary).toContainText("2 transportistas quedan afuera de este viaje");
+    await expect(summary).toContainText("Propio de Gamma, Vinculado a Gamma");
+    await expect(summary).not.toContainText("De Otra Logística");
+
+    await publishBasics(page);
+    await page.getByRole("button", { name: "Publicar", exact: true }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect([...(posted[0].excludedCarriers || [])].sort()).toEqual([40, 50]);
+  });
 });

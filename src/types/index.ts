@@ -23,6 +23,11 @@ export interface Carrier {
   users?: User[];
   /** Id del usuario LOGISTICS que lo maneja como cliente propio, o null si no está gestionado por ninguna. */
   managedById?: number | null;
+  /** Otras logísticas vinculadas (relación N:M): cuando una logística da de
+   * alta un CUIT que ya existía, el backend no pisa `managedById` y la suma
+   * acá. Para saber si una logística maneja a este transportista hay que
+   * mirar las dos. */
+  logisticsManagers?: { id: number; name: string }[];
   /** Si está en true, sus postulaciones se aceptan solas sin revisión manual. */
   autoAccept?: boolean;
 }

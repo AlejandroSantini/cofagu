@@ -93,19 +93,19 @@ export const LoadForm: React.FC<LoadFormProps> = ({
   // volvió a tildar a mano: quedan incluidos aunque su logística no.
   const [forcedIncludedCarrierIds, setForcedIncludedCarrierIds] = React.useState<Record<number, true>>({});
 
-  // Padrón de transportistas (GET /carriers trae todos, sin paginar): de acá
-  // sale qué transportistas maneja cada logística (managedById) y el nombre
+  // Padrón de transportistas (GET /carriers sin page/limit trae todos): de acá
+  // sale qué transportistas maneja cada logística (managedById + la relación
+  // N:M logisticsManagers, ver el tipo Carrier) y el nombre
   // de los excluidos que no figuran sueltos en el listado. Se trae una sola
   // vez, perezoso: recién cuando aparece alguna logística en el listado o el
   // viaje que se edita ya tenía excluidos.
-  const [carrierDirectory, setCarrierDirectory] = React.useState<{ id: number; name: string; managedById?: number | null }[] | null>(null);
+  const [carrierDirectory, setCarrierDirectory] = React.useState<{ id: number; name: string; managerIds: number[] }[] | null>(null);
   const [loadingManagedCarriers, setLoadingManagedCarriers] = React.useState(false);
   const managedCarriersByLogistics = React.useMemo(() => {
     if (!carrierDirectory) return null;
     const map: Record<number, number[]> = {};
     carrierDirectory.forEach((carrier) => {
-      if (carrier.managedById == null) return;
-      (map[carrier.managedById] ||= []).push(carrier.id);
+      carrier.managerIds.forEach((logisticsId) => (map[logisticsId] ||= []).push(carrier.id));
     });
     return map;
   }, [carrierDirectory]);
@@ -156,7 +156,16 @@ export const LoadForm: React.FC<LoadFormProps> = ({
       .then((res) => {
         if (!res.data.success || !res.data.data) return;
         setCarrierDirectory(
-          res.data.data.map((c) => ({ id: c.id, name: c.name, managedById: c.managedById })),
+          res.data.data.map((c) => ({
+            id: c.id,
+            name: c.name,
+            // Sin repetir: un transportista puede tener a la misma logística
+            // como creadora (managedById) y también en logisticsManagers.
+            managerIds: [...new Set([
+              ...(c.managedById != null ? [c.managedById] : []),
+              ...(c.logisticsManagers || []).map((lm) => lm.id),
+            ])],
+          })),
         );
       })
       .catch(() => {})
@@ -212,6 +221,19 @@ export const LoadForm: React.FC<LoadFormProps> = ({
       .map((id) => names.get(id) || `Transportista #${id}`)
       .sort((a, b) => a.localeCompare(b));
   }, [exclusion, carrierDirectory, combinedCarriers]);
+
+  // Logísticas destildadas que no tienen ningún transportista a cargo (ningún
+  // carrier con su managedById): destildarlas no deja a nadie afuera. Antes el
+  // resumen seguía diciendo "Todos los transportistas … reciben este viaje" y
+  // parecía que destildar no había hecho nada (reporte 2026-12-22, logística
+  // "Michel Leonardo Larroque", 0 transportistas en el padrón).
+  const excludedEmptyLogistics = React.useMemo(() => {
+    if (!managedCarriersByLogistics) return [];
+    return combinedCarriers
+      .filter((c) => c.type === "logistics" && excludedLogisticsIds[c.id])
+      .filter((c) => (managedCarriersByLogistics[c.id] || []).length === 0)
+      .map((c) => c.name);
+  }, [combinedCarriers, excludedLogisticsIds, managedCarriersByLogistics]);
 
   const anyCheckedGroupStillLoading = Object.entries(selectedGroups).some(
     ([groupId, state]) => state.checked && loadingGroupCarriers[Number(groupId)],
@@ -608,7 +630,7 @@ export const LoadForm: React.FC<LoadFormProps> = ({
             </div>
 
             {combinedCarriers.length > 0 && (
-              exclusion.ids.size > 0 ? (
+              exclusion.ids.size > 0 || excludedEmptyLogistics.length > 0 ? (
                 <div
                   data-testid="excluded-carriers-summary"
                   className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 flex items-start gap-3"
@@ -616,13 +638,24 @@ export const LoadForm: React.FC<LoadFormProps> = ({
                   <AlertTriangle size={20} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <div className="space-y-1 min-w-0">
                     <p className="text-sm font-bold text-amber-800 dark:text-amber-300">
-                      {exclusion.ids.size === 1
-                        ? "1 transportista queda afuera de este viaje"
-                        : `${exclusion.ids.size} transportistas quedan afuera de este viaje`}
+                      {exclusion.ids.size === 0
+                        ? "Ningún transportista queda afuera de este viaje"
+                        : exclusion.ids.size === 1
+                          ? "1 transportista queda afuera de este viaje"
+                          : `${exclusion.ids.size} transportistas quedan afuera de este viaje`}
                     </p>
-                    <p className="text-xs text-amber-800/90 dark:text-amber-300/90 break-words">
-                      No les llega la notificación ni lo ven en Disponibles: {excludedNames.join(", ")}.
-                    </p>
+                    {exclusion.ids.size > 0 && (
+                      <p className="text-xs text-amber-800/90 dark:text-amber-300/90 break-words">
+                        No les llega la notificación ni lo ven en Disponibles: {excludedNames.join(", ")}.
+                      </p>
+                    )}
+                    {excludedEmptyLogistics.length > 0 && (
+                      <p className="text-xs text-amber-800/90 dark:text-amber-300/90 break-words">
+                        {excludedEmptyLogistics.length === 1
+                          ? `Destildaste a ${excludedEmptyLogistics[0]}, pero no tiene transportistas a cargo en el sistema: destildarla no deja a nadie afuera.`
+                          : `Destildaste a ${excludedEmptyLogistics.join(", ")}, pero no tienen transportistas a cargo en el sistema: destildarlas no deja a nadie afuera.`}
+                      </p>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -706,6 +739,14 @@ export const LoadForm: React.FC<LoadFormProps> = ({
                           >
                             {carrier.name}
                           </span>
+                          {isLogistics && managedCarriersByLogistics && (
+                            <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-500 truncate">
+                              {(() => {
+                                const n = (managedCarriersByLogistics[carrier.id] || []).length;
+                                return n === 0 ? "Sin transportistas a cargo" : n === 1 ? "1 transportista a cargo" : `${n} transportistas a cargo`;
+                              })()}
+                            </span>
+                          )}
                           {excludedByLogistics && !excludedCarrierIds[carrier.id] && (
                             <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 truncate">
                               Afuera junto con {excludedByLogistics}
